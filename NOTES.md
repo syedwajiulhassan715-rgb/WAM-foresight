@@ -35,3 +35,16 @@
 - Clear failures (n=9): surprise 0.65 / 0.74 / 0.78 vs motion 0.59 / 0.53 / 0.50. Wide CIs.
 - Design mistakes caught by control signals: (1) pooled matched windows leaked time (time AUROC 0.68), (2) onset-matched windows unusable (successes end early), (3) warning-time metric had the length trap (random "warned" 78%). All fixed.
 - Collection: 4 duplicate background processes crashed the GPU; fixed with one self-restarting runner.
+
+## PRE-REGISTRATION (Thu 10 Dec, evening) - written BEFORE the replication data exists
+Replication set: seeds 2100-2299 (200 new episodes), same policy, same collection script.
+Analysis: scripts/eval_signals.py exactly as in this commit (checkpoints 40/80/120, W=40, 1000 bootstraps,
+clear failure = max coverage < 0.8). No changes to signals, thresholds or windows after seeing the data.
+Primary predictions (all failures, t=80):
+  P1. Surprise AUROC 95% CI lower bound > 0.5.
+  P2. Paired difference surprise - motion > 0 (95% CI above 0).
+Secondary:
+  S1. Surprise - action_disagreement > 0 at t=80 and t=120.
+  S2. Same patterns on clear failures.
+  S3. Ablation (original 100 episodes): surprise with real actions > surprise with shifted (wrong) actions.
+Whatever comes out gets reported, including failed predictions.
