@@ -107,9 +107,18 @@ print(f"{len(episodes)} episodes: {n_s} success, {n_f} fail  (window W={W} steps
 signal_names = [k for k in episodes[0]["sig"] if all(k in e["sig"] for e in episodes)]
 
 
+# When does each signal become KNOWN? Surprise, imagination disagreement and motion compare with the
+# real frames up to t+15, so they only exist 15 steps after their plan. Action disagreement is known at t.
+# Using them earlier would peek 1.5 s into the future.
+def known_at(name, plan_t):
+    late = name.startswith("surprise") or name in ("imagination_disagreement", "motion")
+    return plan_t + (15 if late else 0)
+
+
 def window_score(e, name, start, end):
-    """Max of the signal over plans made in [start, end). NaN if no plan falls inside."""
-    v = e["sig"][name][(e["plan_t"] >= start) & (e["plan_t"] < end)]
+    """Max of the signal over values that became KNOWN in [start, end). NaN if none."""
+    kt = known_at(name, e["plan_t"])
+    v = e["sig"][name][(kt >= start) & (kt < end)]
     v = v[~np.isnan(v)]                      # imagination signals are NaN near the episode end
     return float(v.max()) if len(v) else float("nan")
 
