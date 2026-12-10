@@ -42,6 +42,9 @@ p.add_argument("--clear_fail_cov", type=float, default=0.8, help="failure is 'cl
 p.add_argument("--checkpoints", type=int, nargs="+", default=[40, 80, 120],
                help="judge every still-running episode at these steps")
 p.add_argument("--n_boot", type=int, default=1000)
+p.add_argument("--compare", nargs="+",
+               default=["surprise:motion", "surprise:action_disagreement", "imagination_disagreement:motion"],
+               help="paired comparisons A:B -> bootstrap CI of AUROC(A) - AUROC(B)")
 p.add_argument("--out", default="results/eval_signals.json")
 p.add_argument("--seed", type=int, default=0)
 args = p.parse_args()
@@ -177,6 +180,38 @@ for sub_name, eps in subsets.items():
             line += f" t={tau}: {a_:4.2f} [{lo:.2f},{hi:.2f}] det@10%FA {det:4.0%} |"
         results[sub_name][name] = r
         print(line)
+
+# ---------- 3. paired comparisons: is signal A really better than signal B? ----------
+# Both AUROCs are computed on the SAME bootstrap resample each time, so the shared luck of the draw
+# cancels out. If the 95% CI of the difference stays above 0, A beats B beyond chance.
+comparisons = {}
+pairs = [c.split(":") for c in args.compare]
+pairs = [(a, b) for a, b in pairs if a in signal_names and b in signal_names]
+if pairs:
+    print("\n=== paired comparisons: AUROC(A) - AUROC(B), 95% CI, share of resamples where A > B ===")
+for sub_name, eps in subsets.items():
+    for a, b in pairs:
+        line = f"{sub_name:15s} {a} vs {b}:"
+        for tau in args.checkpoints:
+            diff = checkpoint_auroc(eps, a, tau)[0] - checkpoint_auroc(eps, b, tau)[0]
+            boots = []
+            for _ in range(args.n_boot):
+                idx = rng.integers(0, len(eps), len(eps))
+                rs = [eps[i] for i in idx]
+                d_ = checkpoint_auroc(rs, a, tau)[0] - checkpoint_auroc(rs, b, tau)[0]
+                if not np.isnan(d_):
+                    boots.append(d_)
+            boots = np.array(boots)
+            lo, hi = np.percentile(boots, [2.5, 97.5]) if len(boots) else (np.nan, np.nan)
+            share = float((boots > 0).mean()) if len(boots) else float("nan")
+            comparisons.setdefault(sub_name, {}).setdefault(f"{a}:{b}", {})[tau] = dict(
+                diff=float(diff), ci95=[float(lo), float(hi)], share_A_better=share)
+            mark = " *" if lo > 0 else ""
+            line += f"  t={tau}: {diff:+.2f} [{lo:+.2f},{hi:+.2f}] {share:4.0%}{mark}"
+        print(line)
+if pairs:
+    print("(* = whole 95% CI above 0, i.e. A beats B beyond chance at that checkpoint)")
+results["paired_comparisons"] = comparisons
 
 os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
 with open(args.out, "w") as fh:
