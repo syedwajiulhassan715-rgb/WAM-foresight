@@ -91,8 +91,9 @@ signal_names = [k for k in episodes[0]["sig"] if all(k in e["sig"] for e in epis
 
 def window_score(e, name, start, end):
     """Max of the signal over plans made in [start, end). NaN if no plan falls inside."""
-    m = (e["plan_t"] >= start) & (e["plan_t"] < end)
-    return float(e["sig"][name][m].max()) if m.any() else float("nan")
+    v = e["sig"][name][(e["plan_t"] >= start) & (e["plan_t"] < end)]
+    v = v[~np.isnan(v)]                      # imagination signals are NaN near the episode end
+    return float(v.max()) if len(v) else float("nan")
 
 
 # ---------- 2. the three evaluations ----------
@@ -109,8 +110,11 @@ def checkpoint_auroc(eps, name, tau):
 
 
 def naive_auroc(eps, name):
-    pos = [e["sig"][name].max() for e in eps if not e["success"]]
-    neg = [e["sig"][name].max() for e in eps if e["success"]]
+    def whole(e):
+        v = e["sig"][name][~np.isnan(e["sig"][name])]
+        return float(v.max()) if len(v) else float("nan")
+    pos = [x for x in (whole(e) for e in eps if not e["success"]) if not np.isnan(x)]
+    neg = [x for x in (whole(e) for e in eps if e["success"]) if not np.isnan(x)]
     return auroc(pos, neg)
 
 
