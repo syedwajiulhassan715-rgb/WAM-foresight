@@ -17,3 +17,11 @@
 - Caveat: both samples from the same episode; PSNR inflated by empty background.
 - Speed risk: ~4 h per 100 episodes for one imagined future at 25 steps. Try batching futures and fewer DDIM steps.
 - Next: feed converted LeRobot frames (256x256) + actions (abs -> rel /100, groups of 5) -> Track 1/2 decision.
+
+## Thu 10 Dec: Track 1/2 decision
+- Compat test: LeRobot gym-pusht episode (scripted pusher, 100 steps, frames 224) packed into DINO-WM format; NanoWM rollout 11 frames, 25 DDIM steps, train action stats.
+- Correct actions: 23.43 dB vs 21.52 repeat baseline (+1.9). Flipped actions: 21.86 (+0.3). Model uses our converted actions in the right direction.
+- Conversion confirmed: rel = absolute target - pusher position (DINO-WM env: target = agent.position + rel), /100, 5 steps per WM step.
+- Gap vs own data (+1.9 vs +4.5 dB): wilder test episode, 11-frame horizon, 1 episode only. Report as limitation.
+- DECISION: Track 1 (NanoWM). Reason: action conditioning works; Track 2 costs training time we don't have.
+- Note: rollout sometimes slows to 5-23 s/frame (GPU memory spill or other apps on GPU) - watch for this.
