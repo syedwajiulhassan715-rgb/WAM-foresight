@@ -36,7 +36,7 @@ import numpy as np
 
 p = argparse.ArgumentParser()
 p.add_argument("--episodes", default="~/data/episodes")
-p.add_argument("--signals_dir", default=None, help="folder with signals_<seed>.npz from NanoWM (optional)")
+p.add_argument("--signals_dir", nargs="*", default=[], help="folder(s) with signals_<seed>.npz from NanoWM (optional)")
 p.add_argument("--window", type=int, default=40, help="window length W in sim steps (40 = 4 s)")
 p.add_argument("--clear_fail_cov", type=float, default=0.8, help="failure is 'clear' if max coverage < this")
 p.add_argument("--checkpoints", type=int, nargs="+", default=[40, 80, 120],
@@ -87,8 +87,8 @@ for f in sorted(glob.glob(os.path.join(os.path.expanduser(args.episodes), "episo
                 a = fr[t].astype(np.float32) / 255
                 mot[i] = np.mean([((fr[t + k].astype(np.float32) / 255 - a) ** 2).mean() for k in ks])
         sig["motion"] = mot
-    if args.signals_dir:
-        sf = os.path.join(os.path.expanduser(args.signals_dir), f"signals_{seed}.npz")
+    for sdir in args.signals_dir:
+        sf = os.path.join(os.path.expanduser(sdir), f"signals_{seed}.npz")
         if os.path.exists(sf):
             s = np.load(sf)
             for k in s.files:
@@ -111,7 +111,7 @@ signal_names = [k for k in episodes[0]["sig"] if all(k in e["sig"] for e in epis
 # real frames up to t+15, so they only exist 15 steps after their plan. Action disagreement is known at t.
 # Using them earlier would peek 1.5 s into the future.
 def known_at(name, plan_t):
-    late = name.startswith("surprise") or name in ("imagination_disagreement", "motion")
+    late = name.startswith("surprise") or name.startswith("imagination_disagreement") or name == "motion"
     return plan_t + (15 if late else 0)
 
 

@@ -41,6 +41,9 @@ p.add_argument("--every", type=int, default=1, help="use every n-th plan (2 = ha
 p.add_argument("--limit", type=int, default=None, help="only the first N episodes (for testing)")
 p.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
 p.add_argument("--seed", type=int, default=0)
+p.add_argument("--action_mode", default="real", choices=["real", "shifted"],
+               help="real = executed actions; shifted = the same episode's actions 40 steps later "
+                    "(realistic-looking but WRONG actions: ablation to test if action-conditioning matters)")
 args = p.parse_args()
 
 root = Path(args.nanowm_root).expanduser()
@@ -123,6 +126,8 @@ for f in files:
     t0 = time.time()
     frames, T = d["frames"], int(d["length"])
     rel = (d["actions"] - d["agent"]) / 100.0                                      # [T, 2]
+    if args.action_mode == "shifted":
+        rel = np.roll(rel, -40, axis=0)                                            # wrong timing, same statistics
     acts = (rel - A_MEAN) / A_STD
     plan_t = d["plan_steps"].astype(int)
     P = len(plan_t)
@@ -161,10 +166,12 @@ for f in files:
         surprise_h[idx] = err.mean(1).cpu().numpy()
         disagree_h[idx] = spread.cpu().numpy()
 
+    sfx = "" if args.action_mode == "real" else f"_{args.action_mode}"          # e.g. surprise_shifted
     np.savez(out_path, plan_steps=plan_t,
-             surprise=nanmean_rows(surprise_h),
-             surprise_h1=surprise_h[:, 0], surprise_h2=surprise_h[:, 1], surprise_h3=surprise_h[:, 2],
-             imagination_disagreement=nanmean_rows(disagree_h))
+             **{f"surprise{sfx}": nanmean_rows(surprise_h),
+                f"surprise_h1{sfx}": surprise_h[:, 0], f"surprise_h2{sfx}": surprise_h[:, 1],
+                f"surprise_h3{sfx}": surprise_h[:, 2],
+                f"imagination_disagreement{sfx}": nanmean_rows(disagree_h)})
     print(f"seed {seed}: {len(todo)}/{P} plans imagined, {'SUCCESS' if bool(d['success']) else 'fail'}, "
           f"{time.time() - t0:.0f}s", flush=True)
 print("done")
