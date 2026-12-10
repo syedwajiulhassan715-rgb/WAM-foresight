@@ -25,3 +25,13 @@
 - Gap vs own data (+1.9 vs +4.5 dB): wilder test episode, 11-frame horizon, 1 episode only. Report as limitation.
 - DECISION: Track 1 (NanoWM). Reason: action conditioning works; Track 2 costs training time we don't have.
 - Note: rollout sometimes slows to 5-23 s/frame (GPU memory spill or other apps on GPU) - watch for this.
+
+## Thu 10 Dec: results (100 episodes: 73 success, 27 fail; 18 near-misses, 9 clear failures)
+- Eval: checkpoint-matched AUROC (t=40/80/120, W=40), bootstrap 95% CI, det@10% false alarms.
+- Episode-length trap on real data: naive AUROC of `time` = 0.99, of `random` = 0.75. Matched: 0.50 / ~0.5.
+- Surprise (NanoWM, latent MSE, mean of 3 horizons): 0.58 / 0.69 [0.55,0.80] / 0.63 [0.48,0.76]; flags 41% of failures at 10% FA by t=120.
+- Motion control (pixel change, no WM): 0.58 / 0.57 / 0.53; 22% at 10% FA. Surprise > motion at t=80/120, CIs overlap -> paired bootstrap TODO.
+- Imagination disagreement: 0.61 / 0.63 / 0.59. Action disagreement: 0.61 / 0.53 / 0.40 (weakest, below motion).
+- Clear failures (n=9): surprise 0.65 / 0.74 / 0.78 vs motion 0.59 / 0.53 / 0.50. Wide CIs.
+- Design mistakes caught by control signals: (1) pooled matched windows leaked time (time AUROC 0.68), (2) onset-matched windows unusable (successes end early), (3) warning-time metric had the length trap (random "warned" 78%). All fixed.
+- Collection: 4 duplicate background processes crashed the GPU; fixed with one self-restarting runner.
