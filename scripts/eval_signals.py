@@ -22,7 +22,10 @@ Naive evaluation (the episode-length trap):
   one score per episode = max signal over the WHOLE episode. Failed episodes run 300 steps,
   successes stop early, so longer series -> higher max -> inflated AUROC.
 
-Also: warning time, bootstrap 95% CIs (resampling episodes), and a 'clear failures' subset.
+Also: bootstrap 95% CIs (resampling episodes), a 'clear failures' subset, and per checkpoint the share of
+failures flagged when the threshold allows 10% false alarms on successes (det@10%FA).
+Control signals: time, random, motion (how much the real image changes; surprise must beat it).
+(The old 'warning time before onset' metric was removed: it has the same episode-length trap.)
 """
 import argparse
 import glob
@@ -69,6 +72,18 @@ for f in sorted(glob.glob(os.path.join(os.path.expanduser(args.episodes), "episo
         "time": plan_t.astype(float),
         "random": rng.random(len(plan_t)),
     }
+    if "frames" in d.files:
+        # CONTROL: how much does the real picture change over the next 5/10/15 steps?
+        # If surprise only tracks this, the world model adds nothing beyond "a lot is moving".
+        fr = d["frames"]
+        Tn = len(fr)
+        mot = np.full(len(plan_t), np.nan)
+        for i, t in enumerate(plan_t):
+            ks = [k for k in (5, 10, 15) if t + k < Tn]
+            if ks:
+                a = fr[t].astype(np.float32) / 255
+                mot[i] = np.mean([((fr[t + k].astype(np.float32) / 255 - a) ** 2).mean() for k in ks])
+        sig["motion"] = mot
     if args.signals_dir:
         sf = os.path.join(os.path.expanduser(args.signals_dir), f"signals_{seed}.npz")
         if os.path.exists(sf):
@@ -118,22 +133,17 @@ def naive_auroc(eps, name):
     return auroc(pos, neg)
 
 
-def warning_stats(eps, name):
-    """Threshold = 95th percentile of the signal in successful episodes (5% false-alarm level).
-    Warning time = onset - first step the signal crosses it (positive = warned before onset)."""
-    succ_vals = np.concatenate([e["sig"][name] for e in eps if e["success"]] or [np.array([np.nan])])
-    thr = float(np.nanpercentile(succ_vals, 95))
-    leads = []
-    for e in eps:
-        if e["success"]:
-            continue
-        above = e["plan_t"][e["sig"][name] > thr]
-        leads.append(float(e["onset"] - above[0]) if len(above) else np.nan)
-    leads = np.array(leads)
-    warned = leads[~np.isnan(leads)]
-    return dict(threshold=thr,
-                frac_warned_before_onset=float((warned > 0).sum() / max(len(leads), 1)),
-                median_lead_steps=float(np.median(warned)) if len(warned) else float("nan"))
+def detect_at_fpr(eps, name, tau, fpr=0.10):
+    """Threshold = value that only fpr of the SUCCESSFUL episodes exceed at checkpoint tau.
+    Returns the fraction of failing episodes above it. Same window for everyone -> no length trap."""
+    running = [e for e in eps if e["length"] >= tau]
+    neg = np.array([window_score(e, name, tau - W, tau) for e in running if e["success"]])
+    pos = np.array([window_score(e, name, tau - W, tau) for e in running if not e["success"]])
+    neg, pos = neg[~np.isnan(neg)], pos[~np.isnan(pos)]
+    if len(neg) == 0 or len(pos) == 0:
+        return float("nan")
+    thr = np.quantile(neg, 1 - fpr)
+    return float((pos > thr).mean())
 
 
 def bootstrap(eps, fn):
@@ -156,15 +166,15 @@ for sub_name, eps in subsets.items():
     results[sub_name] = {}
     for name in signal_names:
         nv = naive_auroc(eps, name)
-        ws = warning_stats(eps, name)
-        r = dict(naive_auroc=nv, **ws, checkpoints={})
+        r = dict(naive_auroc=nv, checkpoints={})
         line = f"{name:22s} naive {nv:5.2f} |"
         for tau in args.checkpoints:
             a_, npos, nneg = checkpoint_auroc(eps, name, tau)
             lo, hi = bootstrap(eps, lambda x: checkpoint_auroc(x, name, tau)[0])
-            r["checkpoints"][tau] = dict(auroc=a_, ci95=[lo, hi], n_fail=npos, n_success=nneg)
-            line += f" t={tau}: {a_:4.2f} [{lo:.2f},{hi:.2f}] ({npos}f/{nneg}s) |"
-        line += f" warned {ws['frac_warned_before_onset']:4.0%}, lead {ws['median_lead_steps']:.0f}"
+            det = detect_at_fpr(eps, name, tau)
+            r["checkpoints"][tau] = dict(auroc=a_, ci95=[lo, hi], n_fail=npos, n_success=nneg,
+                                         detected_at_10pct_false_alarms=det)
+            line += f" t={tau}: {a_:4.2f} [{lo:.2f},{hi:.2f}] det@10%FA {det:4.0%} |"
         results[sub_name][name] = r
         print(line)
 
