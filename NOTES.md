@@ -59,3 +59,9 @@ Analysis unchanged from pre-registration commit.
 - Imagination disagreement behaves like surprise (vs motion * at t=80/120).
 - Overnight run: laptop went down at 05:57 during stage 2; one 0-byte signals file set aside; restarted, resumed cleanly.
 - S3 (ablation) pending.
+
+## Fri 11 Dec: ABLATION RESULT (S3, original 100 episodes, shifted = same actions 40 steps later)
+- S3 CONFIRMED for surprise: real - shifted t=80 = +0.21 [+0.05, +0.37] (all), +0.39 [+0.18, +0.60] (clear); t=120 clear +0.29 *.
+- Surprise with wrong actions = chance: AUROC 0.50 (all, t=80), 0.40 (clear); no better than motion (shifted - motion < 0).
+- Imagination disagreement depends less on actions: real - shifted t=80 +0.13 (95%), no star.
+- Conclusion: the warning comes from imagining the consequences of the EXECUTED actions, not from generic video prediction.
