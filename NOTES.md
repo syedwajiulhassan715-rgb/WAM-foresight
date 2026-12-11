@@ -48,3 +48,14 @@ Secondary:
   S2. Same patterns on clear failures.
   S3. Ablation (original 100 episodes): surprise with real actions > surprise with shifted (wrong) actions.
 Whatever comes out gets reported, including failed predictions.
+
+## Fri 11 Dec: REPLICATION RESULT (200 held-out episodes, seeds 2100-2299: 124 success, 76 fail, 23 clear)
+Analysis unchanged from pre-registration commit.
+- P1 CONFIRMED: surprise AUROC t=80 = 0.60 [0.52, 0.67] (first batch: 0.70; replication is the estimate to trust).
+- P2 CONFIRMED: surprise - motion t=80 = +0.14 [+0.06, +0.23], 100% of resamples. Motion itself ~0.46-0.50.
+- S1 NOT CONFIRMED: surprise - action_disagreement (all failures) t=80 +0.04 (77%), t=120 +0.09 (93%).
+- S2 CONFIRMED: clear failures, surprise vs motion * at t=40/80/120 (+0.15/+0.31/+0.28); vs action * at t=80/120.
+- Clear failures: surprise AUROC 0.71 (t=80), 0.72 (t=120); 48% flagged at 10% false alarms by t=120.
+- Imagination disagreement behaves like surprise (vs motion * at t=80/120).
+- Overnight run: laptop went down at 05:57 during stage 2; one 0-byte signals file set aside; restarted, resumed cleanly.
+- S3 (ablation) pending.
